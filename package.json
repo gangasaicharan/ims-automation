@@ -1,0 +1,15 @@
+{
+  "name": "ims-test-runner",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "test:ims": "playwright test --grep @ims",
+    "test:i693": "playwright test --grep @i693",
+    "install:browsers": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "dotenv": "^17.2.4"
+  }
+}
