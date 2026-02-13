@@ -25,7 +25,7 @@ class RunRequest(BaseModel):
     headed: bool = False
 
 
-SUITES = ("ims", "i693", "full-flow", "health-calendar-full-flow")
+SUITES = ("ims", "i693")
 
 
 @app.post("/run/{suite}")
@@ -71,8 +71,10 @@ async def _execute_run(job_id: str, suite: str, headed: bool):
     """Run Playwright in subprocess, update job status."""
     jobs[job_id]["status"] = "running"
 
-    if suite == "health-calendar-full-flow":
-        cmd = ["npx", "playwright", "test", "tests/health-calendar-full-flow.spec.ts"]
+    if suite == "ims":
+        cmd = ["npx", "playwright", "test", "tests/all-scenarios.spec.ts"]
+    elif suite == "i693":
+        cmd = ["npx", "playwright", "test", "--grep", "@i693"]
     else:
         tag = f"@{suite}"
         cmd = ["npx", "playwright", "test", "--grep", tag]

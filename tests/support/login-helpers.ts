@@ -88,7 +88,8 @@ export async function expectLoginSuccess(page: Page, options: SuccessOptions = {
   }
 
   if (verifyUserMenu) {
-    const userMenuButton = page.getByRole('button', { name: /clinic|admin|profile|account/i });
+    // Prefer pattern that matches user menu (e.g. "RK Rakesh Kumar clinic_admin") but not sidebar "Account Receivables"
+    const userMenuButton = page.getByRole('button', { name: /clinic_admin|profile|user/i }).first();
     await expect(userMenuButton).toBeVisible();
     await userMenuButton.click();
     await expect(page.getByRole('menuitem', { name: /logout/i })).toBeVisible();
@@ -98,35 +99,29 @@ export async function expectLoginSuccess(page: Page, options: SuccessOptions = {
 }
 
 /**
- * After login we may land on the services page (e.g. /services/services) or on a
- * first-service home. Use the services page when available; otherwise go there
- * so the Health Calendar button is visible. Open Health Calendar only if its
- * dropdown is not already open (clicking twice would close it).
+ * After login we may land on the services page or a first-service home. Always
+ * go to the services list URL so the Health Calendar button is present, then
+ * open it only if its dropdown is not already open.
  */
 export async function goToHealthCalendar(page: Page): Promise<void> {
   await page.waitForLoadState('networkidle');
-  const url = page.url().replace(/\/$/, '');
   const base = imsOrigin;
   const servicesUrl = `${base}/services/services`;
-  const onServicesPage =
-    url === servicesUrl ||
-    url.endsWith('/services') ||
-    url.includes('/services/services');
 
-  if (!onServicesPage) {
-    await page.goto(servicesUrl);
-    await page.waitForLoadState('networkidle');
-    await pauseForDemo(page);
-  }
+  await page.goto(servicesUrl, { waitUntil: 'networkidle', timeout: 30_000 });
+  await pauseForDemo(page);
 
-  const healthCalendarBtn = page.getByRole('button', { name: /health calendar/i }).first();
-  await expect(healthCalendarBtn).toBeVisible({ timeout: 15_000 });
+  // Button or link that opens Health Calendar (sidebar entry)
+  const healthCalendarEntry = page
+    .getByRole('button', { name: /health calendar/i })
+    .or(page.getByRole('link', { name: /health calendar/i }))
+    .first();
+  await expect(healthCalendarEntry).toBeVisible({ timeout: 20_000 });
 
-  // Only click if the Health Calendar dropdown is not already open (second click would close it)
   const patientsLink = page.getByRole('link', { name: /patients/i }).first();
   const dropdownAlreadyOpen = await patientsLink.isVisible();
   if (!dropdownAlreadyOpen) {
-    await healthCalendarBtn.click();
+    await healthCalendarEntry.click();
     await pauseForDemo(page);
   }
 }

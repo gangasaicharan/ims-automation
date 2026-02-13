@@ -101,6 +101,39 @@ test.describe('@ims IMS health calendar navigation', () => {
   });
 });
 
+test.describe('@ims IMS dental calendar navigation', () => {
+  test.skip(!hasCredentials, 'Set IMS_ADMIN_EMAIL and IMS_ADMIN_PASSWORD in .env');
+
+  test('visits dental calendar sections', async ({ page }) => {
+    const { email, password } = getCredentials();
+    await gotoLogin(page);
+    await submitLogin(page, email, password);
+    await expectLoginSuccess(page, { verifyUserMenu: false });
+
+    await page.getByRole('button', { name: 'Dental Calendar' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Dental Calendar' }).click();
+    await page.waitForLoadState('networkidle');
+    await pause(page);
+
+    const sections = [
+      { heading: /analytics/i, locator: () => page.getByRole('link', { name: /analytics/i }) },
+      { heading: /appointments/i, locator: () => page.getByRole('link', { name: /appointments/i }) },
+      { heading: /visit types/i, locator: () => page.getByRole('link', { name: /visit types/i }) },
+      { heading: /logs/i, locator: () => page.getByRole('link', { name: /logs/i }) },
+    ];
+
+    for (const s of sections) {
+      await openSection(page, s.heading, s.locator)();
+    }
+  });
+
+  test('redirects unauthorized access to login', async ({ page }) => {
+    await page.goto(`${imsBaseUrl}services/dental`);
+    await expect(page).toHaveURL(new RegExp('/login', 'i'));
+    await expect(page.getByRole('button', { name: /login/i })).toBeVisible();
+  });
+});
+
 test.describe('@ims IMS account receivables', () => {
   test.skip(!hasCredentials, 'Set IMS_ADMIN_EMAIL and IMS_ADMIN_PASSWORD in .env');
 
