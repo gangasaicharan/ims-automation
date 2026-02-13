@@ -62,11 +62,25 @@ test-runner/
 5. **Environment variables** (from your `.env`): `IMS_BASE_URL`, `IMS_ADMIN_EMAIL`, `IMS_ADMIN_PASSWORD`. Optionally `IMS_DEMO_DELAY_MS`, `PLAYWRIGHT_BROWSERS_PATH`.
 6. Deploy. Open the service URL; use the dashboard to run IMS Test or I-693 Test.
 
+On Render (and in CI), the app **always runs the browser in headless mode** (no display), so the "Headed" option in the UI is ignored there. This avoids the "Missing X server or $DISPLAY" error.
+
 **Free-tier notes:** If the build fails (e.g. during `playwright install chromium`) or tests often time out, switch to a paid instance. Jobs and reports are in-memory only; they are lost when the instance restarts or spins down.
+
+### AWS
+
+- **Lambda:** Not suitable. Same as Vercel—no browser, no long-running process. Use EC2/ECS instead.
+- **EC2 / ECS / Lightsail (VM or container):** The runner works. Install Python, Node, Playwright, and Chromium; start with `uvicorn app:app --host 0.0.0.0 --port 8000`.
+
+  **Headed mode on AWS:** By default the instance has no display (no X server), so selecting "Headed" in the UI would fail with "Missing X server or $DISPLAY". To allow headed runs (browser with a virtual display), install **Xvfb** and start the app under it:
+  ```bash
+  sudo apt-get install -y xvfb
+  xvfb-run -a uvicorn app:app --host 0.0.0.0 --port 8000
+  ```
+  Then the "Headed" option in the UI will work (the browser runs on a virtual display; you still won’t see the window unless you attach a desktop). Without Xvfb, leave the UI on "Headless"—tests run normally.
 
 ### Other options
 
 - **Railway** – Web Service: same build/start idea, set env vars. No free tier for long-running services but straightforward.
-- **Fly.io / VPS** – Full control; install Python, Node, Playwright, then `uvicorn app:app --host 0.0.0.0 --port 8000`.
+- **Fly.io / VPS** – Full control; install Python, Node, Playwright, then `uvicorn app:app --host 0.0.0.0 --port 8000`. For headed on Linux, use `xvfb-run` as above.
 
 For **Vercel static-only** (UI only): use `vercel.json`; Run buttons need a backend hosted elsewhere (e.g. Render or Railway).

@@ -3,7 +3,7 @@ FastAPI-based Playwright test runner.
 Runs tests in background, tracks job status in memory.
 """
 import asyncio
-import json
+import os
 import uuid
 from pathlib import Path
 
@@ -44,6 +44,8 @@ async def run_suite(suite: str, body: RunRequest | None = None):
     }
 
     headed = body.headed if body else False
+    if os.environ.get("RENDER") or os.environ.get("CI"):
+        headed = False  # No display on Render/CI; always headless
     asyncio.create_task(_execute_run(job_id, suite, headed))
     return {"job_id": job_id, "status": "queued"}
 
@@ -81,11 +83,15 @@ async def _execute_run(job_id: str, suite: str, headed: bool):
     if headed:
         cmd.append("--headed")
 
+    env = os.environ.copy()
+    env.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(RUNNER_ROOT / ".playwright-browsers"))
+
     proc = await asyncio.create_subprocess_exec(
         *cmd,
         cwd=str(RUNNER_ROOT),
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
+        env=env,
     )
 
     while True:
