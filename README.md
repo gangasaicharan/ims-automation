@@ -10,7 +10,7 @@ pip install -r requirements.txt
 npm install
 npx playwright install chromium
 cp .env.example .env
-# Edit .env with IMS_ADMIN_EMAIL and IMS_ADMIN_PASSWORD
+# Edit .env: IMS_* for IMS Test; I693_* (or reuse IMS_*) for I-693 Test
 ```
 
 ## Run
@@ -28,6 +28,26 @@ Open http://localhost:8000
 - Status updates (queued → running → passed/failed) stream in the UI
 - After completion, click **View HTML Report** for the Playwright report
 
+### Recording new I-693 scripts
+
+To add a new I-693 scenario without reusing the same flow as in `i693.spec.ts`:
+
+1. **Start the recorder** (uses I-693 app URL; ensure `.env` has `I693_BASE_URL` or use the URL below):
+   ```bash
+   npm run record:i693
+   ```
+   Or: `npx playwright codegen https://ezmedtech.com`
+
+2. In the opened browser, **log in** (or ignore if you’ll rely on the spec’s `beforeEach` login).
+
+3. **Perform your flow** (e.g. Onboard Patient → Create → fill fields, or a different path).
+
+4. **Copy the generated code** from the Playwright Inspector and paste it into a **new test** in `tests/i693-recorded.spec.ts` (inside the `@i693 I-693 recorded / custom` describe).
+
+5. **Remove duplicate login** – the spec’s `beforeEach` already logs in, so delete any login steps from the pasted code.
+
+6. Run with **I-693 Test** in the UI or: `npm run test:i693`.
+
 ## Structure
 
 ```
@@ -36,7 +56,11 @@ test-runner/
   static/index.html   # UI
   tests/
     all-scenarios.spec.ts  # IMS full suite (run by UI "IMS Test")
-    i693.spec.ts      # @i693 tests
+    i693.spec.ts           # I-693 form app – full suite (login, onboard, form tabs, put on hold, delete)
+    i693-recorded.spec.ts # I-693 – add your own scripts by recording (see below)
+    support/
+      login-helpers.ts     # IMS login
+      i693-helpers.ts     # I-693 app login
   playwright.config.ts
   package.json
 ```
@@ -59,24 +83,70 @@ test-runner/
    ```bash
    uvicorn app:app --host 0.0.0.0 --port $PORT
    ```
-5. **Environment variables** (from your `.env`): `IMS_BASE_URL`, `IMS_ADMIN_EMAIL`, `IMS_ADMIN_PASSWORD`. Optionally `IMS_DEMO_DELAY_MS`, `PLAYWRIGHT_BROWSERS_PATH`.
+5. **Environment variables** (from your `.env`): `IMS_BASE_URL`, `IMS_ADMIN_EMAIL`, `IMS_ADMIN_PASSWORD`. For I-693 Test: `I693_BASE_URL`, `I693_EMAIL`, `I693_PASSWORD` (or re-use IMS_*). Optionally `IMS_DEMO_DELAY_MS`, `PLAYWRIGHT_BROWSERS_PATH`.
 6. Deploy. Open the service URL; use the dashboard to run IMS Test or I-693 Test.
 
 On Render (and in CI), the app **always runs the browser in headless mode** (no display), so the "Headed" option in the UI is ignored there. This avoids the "Missing X server or $DISPLAY" error.
 
 **Free-tier notes:** If the build fails (e.g. during `playwright install chromium`) or tests often time out, switch to a paid instance. Jobs and reports are in-memory only; they are lost when the instance restarts or spins down.
 
-### AWS
+### AWS EC2 (headless)
 
-- **Lambda:** Not suitable. Same as Vercel—no browser, no long-running process. Use EC2/ECS instead.
-- **EC2 / ECS / Lightsail (VM or container):** The runner works. Install Python, Node, Playwright, and Chromium; start with `uvicorn app:app --host 0.0.0.0 --port 8000`.
+Deploy the runner on an EC2 instance so tests always run in **headless** mode (no display needed).
 
-  **Headed mode on AWS:** By default the instance has no display (no X server), so selecting "Headed" in the UI would fail with "Missing X server or $DISPLAY". To allow headed runs (browser with a virtual display), install **Xvfb** and start the app under it:
-  ```bash
-  sudo apt-get install -y xvfb
-  xvfb-run -a uvicorn app:app --host 0.0.0.0 --port 8000
-  ```
-  Then the "Headed" option in the UI will work (the browser runs on a virtual display; you still won’t see the window unless you attach a desktop). Without Xvfb, leave the UI on "Headless"—tests run normally.
+1. **Launch an EC2 instance** (Ubuntu 22.04 or Amazon Linux 2), e.g. **t3.small** or larger. Open **port 8000** (or 80) in the security group.
+
+2. **SSH in and install dependencies (Ubuntu):**
+   ```bash
+   sudo apt-get update
+   sudo apt-get install -y python3-pip python3-venv nodejs npm git
+   ```
+
+3. **Clone the repo and set up the app:**
+   ```bash
+   git clone https://github.com/gangasaicharan/ims-automation.git
+   cd ims-automation
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   npm ci
+   npx playwright install chromium
+   ```
+
+4. **Configure environment:**
+   ```bash
+   cp .env.example .env
+   nano .env   # set IMS_BASE_URL, IMS_ADMIN_EMAIL, IMS_ADMIN_PASSWORD
+   ```
+
+5. **Run in headless (default):** Leave the UI on "Headless" or don’t pass any display. Start the app:
+   ```bash
+   uvicorn app:app --host 0.0.0.0 --
+   port 8000
+   ```
+   Open `http://<EC2-public-IP>:8000` and run IMS Test / I-693 Test. The browser runs headless; no X server or Xvfb needed.
+
+6. **Keep it running (optional):** Use systemd or `screen`/`tmux` so the app survives logout:
+   ```bash
+   # Example systemd unit: /etc/systemd/system/ims-test-runner.service
+   [Unit]
+   Description=IMS Test Runner
+   After=network.target
+   [Service]
+   Type=simple
+   User=ubuntu
+   WorkingDirectory=/home/ubuntu/ims-automation
+   ExecStart=/home/ubuntu/ims-automation/.venv/bin/uvicorn app:app --host 0.0.0.0 --port 8000
+   Restart=on-failure
+   [Install]
+   WantedBy=multi-user.target
+   ```
+   Then: `sudo systemctl daemon-reload && sudo systemctl enable --now ims-test-runner`
+
+### AWS (other)
+
+- **Lambda:** Not suitable. Same as Vercel—no browser, no long-running process. Use EC2 instead.
+- **Headed mode on EC2:** If you want the "Headed" option in the UI to work, install Xvfb and run under it: `sudo apt-get install -y xvfb` then `xvfb-run -a uvicorn app:app --host 0.0.0.0 --port 8000`. Otherwise keep using Headless.
 
 ### Other options
 

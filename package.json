@@ -6,6 +6,7 @@
     "test": "playwright test",
     "test:ims": "playwright test --grep @ims",
     "test:i693": "playwright test --grep @i693",
+    "record:i693": "playwright codegen https://staging-dev.d3ktzf2uq26ya4.amplifyapp.com",
     "install:browsers": "playwright install chromium"
   },
   "devDependencies": {
